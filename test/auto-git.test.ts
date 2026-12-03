@@ -7,16 +7,25 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import autoGit from "../extensions/auto-git/index.ts";
+import autoGit, { autoGitConfigPath, autoGitUserConfig } from "../extensions/auto-git/index.ts";
 import { CONFIG_PATH, DEFAULT_CONFIG, denyReason, ensureRepoAsync, expandDenyEntries, expandDenyEntry } from "../extensions/lib/repo-ensure.ts";
 
 const packageDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const scratch = mkdtempSync(join(homedir(), "pi-auto-git-test-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-test("CONFIG_PATH 落在包内 extensions/auto-git/auto-git.json", () => {
+test("CONFIG_PATH 是旧版包内路径，仍可作迁移备份", () => {
 	assert.ok(CONFIG_PATH.replace(/\\/g, "/").endsWith("/extensions/auto-git/auto-git.json"));
 	assert.ok(existsSync(CONFIG_PATH));
+});
+
+test("用户配置默认落在 agent 目录，AUTO_GIT_CONFIG 仍可覆盖", () => {
+	assert.equal(autoGitUserConfig({ PI_CODING_AGENT_DIR: "C:\\agent" }), join("C:\\agent", "auto-git.json"));
+	assert.equal(autoGitConfigPath({ PI_CODING_AGENT_DIR: "C:\\agent" }), join("C:\\agent", "auto-git.json"));
+	assert.equal(
+		autoGitConfigPath({ PI_CODING_AGENT_DIR: "C:\\agent", AUTO_GIT_CONFIG: "D:\\auto-git.json" }),
+		"D:\\auto-git.json",
+	);
 });
 
 test("expandDenyEntry：环境变量占位符两种写法都展开，未设置则报错", () => {

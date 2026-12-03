@@ -35,10 +35,21 @@ A directory is checked once per session. Existing repositories, including ancest
 
 ## Configuration
 
-Default config path: `extensions/auto-git/auto-git.json` inside this package. Override with `AUTO_GIT_CONFIG`:
+Default config path: `<agentDir>\auto-git.json` (`agentDir` is `PI_CODING_AGENT_DIR`, or
+`%USERPROFILE%\.pi\agent`). The file shipped at `extensions/auto-git/auto-git.json` is the
+bundled default and the legacy location, not the place to edit.
+
+The legacy file is still read when no user config exists. On first start, a **customized** legacy
+config is copied to the agent directory (old file kept as a backup); a legacy file that only
+contains defaults is left alone so future bundled defaults still apply. Override either with
+`AUTO_GIT_CONFIG`.
+
+> Upgrading from 0.1.1: `pi update --extensions` resets the old package checkout before this
+> version can migrate it. If you customized `extensions/auto-git/auto-git.json`, copy it to
+> `<agentDir>\auto-git.json` **before** updating.
 
 ```sh
-set AUTO_GIT_CONFIG=%USERPROFILE%\.pi\auto-git.json
+set AUTO_GIT_CONFIG=%USERPROFILE%\.pi\agent\auto-git.json
 ```
 
 ```json
@@ -62,7 +73,7 @@ set AUTO_GIT_CONFIG=%USERPROFILE%\.pi\auto-git.json
 
 `deny` supports `${VAR}` and `%VAR%` placeholders from the current process environment. An unresolved placeholder disables that entry rather than silently dropping it; `/auto-git status` reports it by index.
 
-Deny entries are machine-specific. Keep them in a user config file, not in a shared repository.
+Deny entries are machine-specific. Keep them in the agent config, not in a shared repository.
 
 ## Commands
 
@@ -76,10 +87,11 @@ Deny entries are machine-specific. Keep them in a user config file, not in a sha
 `pi-subagent` contains the same repository helper but looks for `auto-git.json` inside its own package. To share one deny list, point both at the same file:
 
 ```sh
-set AUTO_GIT_CONFIG=%USERPROFILE%\.pi\auto-git.json
+set AUTO_GIT_CONFIG=%USERPROFILE%\.pi\agent\auto-git.json
 ```
 
-Both packages honor `AUTO_GIT_CONFIG`.
+Both packages honor `AUTO_GIT_CONFIG`. Without the override, `pi-auto-git` reads the agent file
+while `pi-subagent` keeps its package fallback.
 
 ## Testing
 

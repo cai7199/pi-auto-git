@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.2 — 2026-12-03
+
+### Fixed
+
+- User config now defaults to `<agentDir>/auto-git.json` instead of the package checkout.
+  `pi update --extensions` resets the package directory, so editing `extensions/auto-git/auto-git.json`
+  silently lost the deny list and other tuning on every update.
+- A customized config left in the legacy package location is copied to the agent directory on the
+  first start; the old file is kept as a backup. A legacy file containing only defaults is not
+  copied, so future bundled defaults still apply. `AUTO_GIT_CONFIG` still overrides both.
+
+> Upgrading from 0.1.1: `pi update --extensions` resets the old package checkout before 0.1.2 can
+> migrate it. If you customized `extensions/auto-git/auto-git.json`, copy it to
+> `<agentDir>/auto-git.json` **before** updating.
+
 ## 0.1.1 — 2026-12-03
 
 - `npm test` now runs on Node 22 and Node 26; Node 26 removed `--experimental-transform-types`.

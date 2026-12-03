@@ -27,11 +27,11 @@
  * 明确不做：不碰已有仓库（含祖先目录里的仓库）、不改写仓库内容、不装钩子、不做 GC 之类维护。
  */
 
-import { statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "../lib/host.ts";
-import { CONFIG_DENY_PREFIX, CONFIG_PATH, DEFAULT_CONFIG, createConfigReader, ensureRepoAsync, expandDenyEntries, expandDenyEntry, expandUserPath, pathKey, setGitEnabledOverride, type AutoGitConfig } from "../lib/repo-ensure.ts";
+import { CONFIG_DENY_PREFIX, CONFIG_PATH as LEGACY_CONFIG_PATH, DEFAULT_CONFIG, createConfigReader, ensureRepoAsync, expandDenyEntries, expandDenyEntry, expandUserPath, loadConfig, pathKey, setGitEnabledOverride, type AutoGitConfig } from "../lib/repo-ensure.ts";
 
 // 测试与既有调用方仍从 auto-git.ts 取这些名字
 export * from "../lib/repo-ensure.ts";
@@ -40,6 +40,55 @@ export * from "../lib/repo-ensure.ts";
  * 「什么时候、对哪个目录调用 ensureRepo」——只有这一个扩展需要，就住在同一个文件里。
  * 全部是纯函数：不碰 pi、不碰文件系统（除了读环境与平台判断）。
  */
+
+/** 用户配置：agent 目录，升级/重装包都不碰。 */
+export function autoGitUserConfig(env: NodeJS.ProcessEnv = process.env): string {
+	const dir = env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
+	return join(dir, "auto-git.json");
+}
+
+/** 显式环境变量优先，否则 agent 目录。 */
+export function autoGitConfigPath(env: NodeJS.ProcessEnv = process.env): string {
+	return env.AUTO_GIT_CONFIG || autoGitUserConfig(env);
+}
+
+export type LegacyConfigMigration = { from: string; to: string; ok: boolean; error?: string };
+
+/**
+ * 把旧版包内配置搬到 agent 目录。
+ *
+ * 只在 agent 配置不存在、包内旧配置存在且内容**不是纯默认值**时动手：随包示例会随版本更新，
+ * 复制它只会把旧默认冻结在用户目录。先写同目录临时文件再 rename；并发会话已经搬完时，
+ * 目标已存在也按成功处理。包内旧文件不删，迁移失败时它仍是唯一可读的配置。
+ */
+export function migrateLegacyConfig(
+	from: string = LEGACY_CONFIG_PATH,
+	to: string = autoGitUserConfig(),
+): LegacyConfigMigration | undefined {
+	if (from === to || existsSync(to) || !existsSync(from)) return undefined;
+	let problem: Error | undefined;
+	const legacy = loadConfig(from, (error) => { problem = error; });
+	if (problem) return undefined;
+	if (JSON.stringify(legacy) === JSON.stringify(DEFAULT_CONFIG)) return undefined;
+	let tmp: string | undefined;
+	try {
+		mkdirSync(dirname(to), { recursive: true });
+		tmp = `${to}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`;
+		copyFileSync(from, tmp);
+		renameSync(tmp, to);
+		return { from, to, ok: true };
+	} catch (error) {
+		if (tmp !== undefined) {
+			try {
+				rmSync(tmp, { force: true });
+			} catch {
+				/* 清不掉也只是留一个临时文件，不影响读取 */
+			}
+		}
+		if (existsSync(to)) return { from, to, ok: true };
+		return { from, to, ok: false, error: String(error) };
+	}
+}
 
 const PATH_TOKEN = /^(?:"([^"]+)"|'([^']+)'|([^\s;&|()<>]+))$/;
 
@@ -131,7 +180,7 @@ export function candidateFiles(toolName: string, input: unknown, cwd: string): s
 }
 
 /** /auto-git status 的输出行；处理器只负责 notify。 */
-function statusLines(config: AutoGitConfig, enabledOverride: boolean | undefined, checked: Set<string>, created: string[]): string[] {
+function statusLines(config: AutoGitConfig, enabledOverride: boolean | undefined, checked: Set<string>, created: string[], configPath: string): string[] {
 	const display = (dir: string) => dir.replace(/\\/g, "/");
 	const denyLines = config.deny.length
 		? config.deny.slice(0, 8).map((entry, i) => {
@@ -150,7 +199,7 @@ function statusLines(config: AutoGitConfig, enabledOverride: boolean | undefined
 		...denyLines,
 		`This session: ${checked.size} director${checked.size === 1 ? "y" : "ies"} checked, ${created.length} initialized`,
 		created.length ? `Initialized: ${created.map(display).join(", ")}` : "Initialized: none",
-		`Config: ${CONFIG_PATH.replace(/\\/g, "/")}`,
+		`Config: ${configPath.replace(/\\/g, "/")}`,
 	];
 	return lines;
 }
@@ -159,7 +208,8 @@ function statusLines(config: AutoGitConfig, enabledOverride: boolean | undefined
 
 export default function autoGit(pi: ExtensionAPI) {
 	const readConfig = createConfigReader();
-	const configPath = () => process.env.AUTO_GIT_CONFIG || CONFIG_PATH;
+	let configFile = autoGitConfigPath();
+	const configPath = () => process.env.AUTO_GIT_CONFIG || configFile;
 	let config = DEFAULT_CONFIG;
 	// 会话内的 on/off 只管本会话，不能被每次重读配置冲掉。
 	let enabledOverride: boolean | undefined;
@@ -253,6 +303,18 @@ export default function autoGit(pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		enabledOverride = undefined;
 		setGitEnabledOverride(ctx.sessionManager, undefined);
+		const userPath = autoGitUserConfig();
+		const hasUser = existsSync(userPath);
+		const migration = !process.env.AUTO_GIT_CONFIG && !hasUser ? migrateLegacyConfig(LEGACY_CONFIG_PATH, userPath) : undefined;
+		if (migration?.ok) {
+			configFile = migration.to;
+			notify(ctx, `auto-git: 旧版包内配置已迁移到 ${display(migration.to)}`, "info");
+		} else {
+			configFile = process.env.AUTO_GIT_CONFIG || (hasUser ? userPath : existsSync(LEGACY_CONFIG_PATH) ? LEGACY_CONFIG_PATH : userPath);
+			if (migration !== undefined && !migration.ok) {
+				notify(ctx, `auto-git: 旧版包内配置迁移失败（${migration.error ?? "unknown"}）；请手动把 ${migration.from} 改到 ${migration.to}`, "warning");
+			}
+		}
 		let problem: Error | undefined;
 		refresh(false, (error) => {
 			problem = error;
@@ -262,7 +324,7 @@ export default function autoGit(pi: ExtensionAPI) {
 		if (problem) {
 			notify(
 				ctx,
-				`auto-git: config file is broken (${process.env.AUTO_GIT_CONFIG || CONFIG_PATH}) — ${problem.message}. Using defaults: deny list is empty, enabled=${DEFAULT_CONFIG.enabled}.`,
+				`auto-git: config file is broken (${configPath()}) — ${problem.message}. Using defaults: deny list is empty, enabled=${DEFAULT_CONFIG.enabled}.`,
 				"warning",
 			);
 		}
@@ -346,7 +408,7 @@ export default function autoGit(pi: ExtensionAPI) {
 				return;
 			}
 			refresh();
-			const lines = statusLines(config, enabledOverride, checked, created);
+			const lines = statusLines(config, enabledOverride, checked, created, configPath());
 			ctx.ui?.notify?.(lines.join("\n"), "info");
 		},
 	});

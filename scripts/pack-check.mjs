@@ -94,7 +94,9 @@ assert.ok(commands.has("auto-git"), "auto-git 命令没注册");
 assert.ok(handlers.has("tool_call") && handlers.has("session_start"), "钩子没接上");
 
 const repo = await jiti.import(${JSON.stringify(join(installed, "extensions", "lib", "repo-ensure.ts"))});
-assert.ok(repo.CONFIG_PATH.replace(/\\\\/g, "/").endsWith("extensions/auto-git/auto-git.json"), "CONFIG_PATH 没落在包内");
+assert.ok(repo.CONFIG_PATH.replace(/\\\\/g, "/").endsWith("extensions/auto-git/auto-git.json"), "旧版 CONFIG_PATH 没落在包内");
+assert.equal(mod.autoGitConfigPath({ PI_CODING_AGENT_DIR: "C:\\\\agent" }), "C:\\\\agent\\\\auto-git.json", "用户配置没默认落到 agent 目录");
+assert.equal(mod.autoGitUserConfig({ PI_CODING_AGENT_DIR: "C:\\\\agent" }), "C:\\\\agent\\\\auto-git.json", "agent 配置路径不对");
 const scratch = mkdtempSync(join(homedir(), "auto-git-deny-"));
 assert.equal(repo.denyReason(scratch, repo.DEFAULT_CONFIG), undefined, "普通临时目录被误挡");
 assert.equal(repo.denyReason(scratch, { ...repo.DEFAULT_CONFIG, deny: [scratch] }), "deny list covers " + scratch, "deny 没生效");
@@ -102,7 +104,8 @@ rmSync(scratch, { recursive: true, force: true });
 
 console.log("  commands:", [...commands.keys()].join(","));
 console.log("  hooks:", [...handlers.keys()].sort().join(","));
-console.log("  config:", repo.CONFIG_PATH);
+console.log("  legacy config:", repo.CONFIG_PATH);
+console.log("  user config:", mod.autoGitUserConfig());
 `;
 	writeFileSync(join(tmp, "pack-check-harness.mjs"), harness, "utf8");
 	step("用宿主 jiti 加载装出来的这份");
