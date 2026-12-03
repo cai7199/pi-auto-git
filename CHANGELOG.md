@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 — 2026-12-04
+
+### Fixed
+
+- The broken-config warning now names the path, the parse error, and the exact fallback: deny list empty, enabled still true.
+
 ## 0.1.2 — 2026-12-03
 
 ### Fixed

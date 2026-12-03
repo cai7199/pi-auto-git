@@ -324,7 +324,7 @@ export default function autoGit(pi: ExtensionAPI) {
 		if (problem) {
 			notify(
 				ctx,
-				`auto-git: config file is broken (${configPath()}) — ${problem.message}. Using defaults: deny list is empty, enabled=${DEFAULT_CONFIG.enabled}.`,
+				`auto-git: config broken (${configPath()}): ${problem.message}; using defaults (deny empty, enabled=${DEFAULT_CONFIG.enabled})`,
 				"warning",
 			);
 		}
