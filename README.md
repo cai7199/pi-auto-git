@@ -12,12 +12,6 @@ Requires Pi 1.7 or newer and Node 22.19+.
 pi install git:github.com/cai7199/pi-auto-git
 ```
 
-After the npm release:
-
-```sh
-pi install npm:pi-auto-git
-```
-
 Restart Pi after installing. The extension checks three places:
 
 1. the session `cwd` at `session_start`;
@@ -30,7 +24,7 @@ A directory is checked once per session. Existing repositories, including ancest
 
 - `git init` in a non-repository directory.
 - Writes a `.gitignore` only when the directory has none and the ignore list is non-empty.
-- Leaves `commit` off by default. `commit: true` would run `git add -A` and promote every existing file to a trusted baseline — useful only when you really mean it.
+- Leaves `commit` off by default. `commit: true` would run `git add -A` and promote every existing file to a trusted baseline — appropriate only when all existing files are intended to be trusted.
 - Refuses drive roots, the home directory, temp directories, Windows/system directories, Pi's own agent directory, `node_modules` and `.git` internals.
 
 ## Configuration
