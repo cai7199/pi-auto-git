@@ -1,6 +1,6 @@
 {
   "name": "pi-auto-git",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Turn working directories into git repositories before Pi edits them, without committing existing files.",
   "keywords": [
     "pi-package",
@@ -38,7 +38,7 @@
     "node": ">=22.19"
   },
   "scripts": {
-    "test": "node --experimental-transform-types --test test/*.test.ts",
+    "test": "node --test test/*.test.ts",
     "pack-check": "node scripts/pack-check.mjs",
     "fresh-check": "node scripts/fresh-check.mjs",
     "prepublishOnly": "npm run pack-check"

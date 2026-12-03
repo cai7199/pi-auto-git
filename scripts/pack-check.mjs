@@ -2,7 +2,7 @@
 // 用法：node scripts/pack-check.mjs [--keep]
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -25,8 +25,14 @@ function npm(args, cwd) {
 function hostNodeModules() {
 	const candidates = [];
 	if (process.env.PI_HOST_NODE_MODULES) candidates.push(process.env.PI_HOST_NODE_MODULES);
-	const releases = process.env.PI_RELEASES ?? join(packageDir, "..", "..", "..", "pi-clean", "releases");
-	if (existsSync(releases)) {
+	const releaseRoots = new Set([
+		process.env.PI_RELEASES,
+		process.env.PI_CODING_AGENT_DIR ? join(process.env.PI_CODING_AGENT_DIR, "install", "releases") : undefined,
+		join(homedir(), ".pi", "agent", "install", "releases"),
+		join(packageDir, "..", "..", "..", "pi-clean", "releases"),
+	].filter(Boolean));
+	for (const releases of releaseRoots) {
+		if (!existsSync(releases)) continue;
 		for (const name of readdirSync(releases).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))) {
 			candidates.push(join(releases, name, "node_modules"));
 		}
