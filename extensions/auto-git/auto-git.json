@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "enabled": true,
+  "commit": false,
+  "initialBranch": "",
+  "ignore": [".env", ".env.*", "node_modules/", "*.log", "*.pem", "*.key"],
+  "deny": [],
+  "_help": "deny = directories whose whole subtree is never auto git-initialized. Absolute paths or ~ are best; relative entries resolve against the process cwd. ${VAR} and %VAR% placeholders read the current process environment; an unresolved placeholder disables that entry and /auto-git status names it by index. ignore = .gitignore lines written only when the directory has no .gitignore yet. commit = false is deliberate: true would promote every existing file to a trusted baseline. If you also use pi-subagent, point AUTO_GIT_CONFIG at this file so worker worktrees share the same deny list."
+}

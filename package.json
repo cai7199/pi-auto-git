@@ -1,0 +1,54 @@
+{
+  "name": "pi-auto-git",
+  "version": "0.1.0",
+  "description": "Turn working directories into git repositories before Pi edits them, without committing existing files.",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-extension",
+    "git",
+    "auto-init",
+    "safety"
+  ],
+  "author": "cai7199",
+  "homepage": "https://github.com/cai7199/pi-auto-git#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cai7199/pi-auto-git.git"
+  },
+  "bugs": {
+    "url": "https://github.com/cai7199/pi-auto-git/issues"
+  },
+  "license": "MIT",
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./extensions/auto-git/index.ts"
+    ],
+    "changelogPath": "./CHANGELOG.md"
+  },
+  "files": [
+    "extensions/auto-git",
+    "extensions/lib",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "test": "node --experimental-transform-types --test test/*.test.ts",
+    "pack-check": "node scripts/pack-check.mjs",
+    "fresh-check": "node scripts/fresh-check.mjs",
+    "prepublishOnly": "npm run pack-check"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    }
+  }
+}
