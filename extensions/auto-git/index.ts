@@ -228,6 +228,9 @@ export default function autoGit(pi: ExtensionAPI) {
 		return config;
 	};
 	const checked = new Set<string>();
+	// 已确认目录的 raw 路径 → realpath 比较键：稳态下 write/edit/bash 每次 tool_call 都免再同步 realpath。
+	// 只缓存已有结论的目录（缺失目录可能下次才建出来）；session_start / forget 清空。
+	const keyCache = new Map<string, string>();
 	const configDenied = new Set<string>();
 	let pending = new Map<string, Promise<void>>();
 	const allowed = new Set<string>();
@@ -247,23 +250,40 @@ export default function autoGit(pi: ExtensionAPI) {
 
 	const handle = async (dir: string, ctx: ExtensionContext, create = false, paths?: string[]) => {
 		if (!dir) return;
-		let key: string;
-		try {
-			key = pathKey(dir);
-		} catch {
+		let key = keyCache.get(dir);
+		if (key !== undefined) {
+			if (checked.has(key) && !configDenied.has(key)) return;
+		} else {
+			try {
+				key = pathKey(dir);
+			} catch {
+				return;
+			}
+		}
+		const cachedKey = key;
+		const active = pending.get(cachedKey);
+		if (active) {
+			if (checked.has(cachedKey)) keyCache.set(dir, cachedKey);
+			return active;
+		}
+		if (!refresh().enabled || checked.has(cachedKey)) {
+			if (checked.has(cachedKey)) keyCache.set(dir, cachedKey);
 			return;
 		}
-		if (checked.has(key) && !configDenied.has(key)) return;
-		const active = pending.get(key);
-		if (active) return active;
-		if (!refresh().enabled || checked.has(key)) return;
 		const sessionPending = pending;
-		const operation = checkDirectory(dir, key, ctx, create, paths, sessionPending);
-		sessionPending.set(key, operation);
+		const operation = checkDirectory(dir, cachedKey, ctx, create, paths, sessionPending);
+		sessionPending.set(cachedKey, operation);
 		try {
 			await operation;
+			if (checked.has(cachedKey)) {
+				if (keyCache.size >= 1024 && !keyCache.has(dir)) {
+					const oldest = keyCache.keys().next();
+					if (!oldest.done) keyCache.delete(oldest.value);
+				}
+				keyCache.set(dir, cachedKey);
+			}
 		} finally {
-			sessionPending.delete(key);
+			sessionPending.delete(cachedKey);
 		}
 	};
 
@@ -329,6 +349,7 @@ export default function autoGit(pi: ExtensionAPI) {
 			);
 		}
 		checked.clear(), configDenied.clear(), allowed.clear(), denied.clear(), notified.clear(), created.length = 0;
+		keyCache.clear();
 		pending = new Map();
 		await handle(ctx.cwd, ctx);
 	});
@@ -399,7 +420,7 @@ export default function autoGit(pi: ExtensionAPI) {
 				return;
 			}
 			if (action === "forget") {
-				checked.clear(), notified.clear();
+				checked.clear(), notified.clear(), keyCache.clear();
 				ctx.ui?.notify?.("auto-git: cleared this session's checked directories", "info");
 				return;
 			}
